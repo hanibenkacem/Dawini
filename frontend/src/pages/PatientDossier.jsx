@@ -179,6 +179,15 @@ const ConsultDocs = ({ docs }) => {
   );
 };
 
+const DOC_LABELS = {
+  ordonnance: "Ordonnance",
+  maladie: "Certificat de maladie",
+  arret_travail: "Arrêt de travail",
+  bonne_sante: "Certificat de bonne santé",
+  mariage: "Certificat de mariage",
+  bilan: "Bilan biologique",
+};
+
 /* ═══════════════════════════════════════════════════════════════════
    PAYMENT MODAL  (cannot be dismissed — the doctor must complete one
    of the three outcomes: send to caisse, pay directly, or mark free)
@@ -441,6 +450,11 @@ export default function PatientDossier() {
   const [bilanAlertDismissed, setBilanAlertDismissed] = useState(false);
   const [sessionBilanIds, setSessionBilanIds]         = useState([]);   // bilans created during this visit
 
+  // Traçabilité: who signed each consultation + register of printed documents.
+  const [signatures, setSignatures]           = useState({});   // { consultationId: signature }
+  const [printedDocs, setPrintedDocs]         = useState([]);
+  const [sessionPrintIds, setSessionPrintIds] = useState([]);   // printed before the consultation was saved
+
   useEffect(() => {
     const handler = e => setDark(e.detail);
     window.addEventListener("med-theme-change", handler);
@@ -453,6 +467,10 @@ export default function PatientDossier() {
     setBilans([]);
     setBilanAlertDismissed(false);
     setSessionBilanIds([]);
+    setSignatures({});
+    setPrintedDocs([]);
+    setSessionPrintIds([]);
+    fetchTracabilite();
     fetchPatient();
     fetchConsultations();
     fetchSettings();
@@ -504,6 +522,43 @@ export default function PatientDossier() {
     }
   };
 
+  const fetchTracabilite = async () => {
+    try {
+      const res = await axios.get(`${BASE}/tracabilite/patient/${id}`, { headers: hdr() });
+      setSignatures(Object.fromEntries(res.data.signatures.map((s) => [s.id_consultation, s])));
+      setPrintedDocs(res.data.documents);
+    } catch (e) {
+      console.error("Traçabilité:", e.response?.data || e.message);
+    }
+  };
+
+  // Called by OrdonnanceModal when the doctor clicks Print.
+  const handlePrinted = async () => {
+    const sel = selectedConsultation;
+    if (!sel) return;
+    // A consultation opened from the history has its own id; a preview opened
+    // from the form belongs to the consultation in progress (if already created).
+    const consultationId = sel.id ?? (sel.historique ? null : activeConsultId);
+    const type = sel.docType || "ordonnance";
+    try {
+      const res = await axios.post(
+        `${BASE}/tracabilite/impression`,
+        {
+          id_patient: id,
+          id_consultation: consultationId,
+          type_document: type,
+          contenu: { medicaments: type === "ordonnance" ? sel.medicaments : undefined, certificat: sel.certData, bilan: sel.bilan },
+        },
+        { headers: hdr() }
+      );
+      if (!consultationId && !sel.historique) setSessionPrintIds((prev) => [...prev, res.data.id]);
+      fetchTracabilite();
+    } catch (e) {
+      console.error("Print log error:", e.response?.data || e.message);
+      alert("Le document s'imprime, mais il n'a pas pu être inscrit au registre.");
+    }
+  };
+
   const handleChange = e => setForm({ ...form, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e, attachedDocs = []) => {
@@ -525,6 +580,19 @@ export default function PatientDossier() {
           { headers: hdr() }
         );
         consultationId = res.data.id;
+      }
+
+      // Sign right away, so a later failure (documents upload...) can't skip it.
+      try {
+        await axios.post(
+          `${BASE}/tracabilite/consultation/${consultationId}`,
+          { printIds: sessionPrintIds },
+          { headers: hdr() }
+        );
+        setSessionPrintIds([]);
+      } catch (e) {
+        console.error("Signature error:", e.response?.data || e.message);
+        alert("Consultation enregistrée, mais le nom du médecin n'a pas pu être inscrit.");
       }
 
       if (form.medicaments) {
@@ -558,6 +626,7 @@ export default function PatientDossier() {
       setActiveConsultId(consultationId);
       setForm({ diagnostic: "", notes: "", medicaments: "" });
       await fetchConsultations();
+      await fetchTracabilite();
       setActiveTab("history");
       setShowPayModal(true);
 
@@ -908,6 +977,12 @@ export default function PatientDossier() {
                                   {consult.diagnostic || <span style={{ fontStyle:"italic", color:"#94a3b8" }}>Diagnostic non spécifié</span>}
                                 </h3>
 
+                                <p style={{ fontSize:12, color:"var(--slate)", margin:"0 0 6px" }}>
+                                  👨‍⚕️ {signatures[consult.id]
+                                    ? `Dr ${signatures[consult.id].medecin_nom}`
+                                    : "Médecin non enregistré"}
+                                </p>
+
                                 {consult.notes && (
                                   <p style={{ fontSize:13, color:"var(--slate)", lineHeight:1.6, margin:"0 0 8px" }}>{consult.notes}</p>
                                 )}
@@ -922,6 +997,23 @@ export default function PatientDossier() {
                                     </pre>
                                   </div>
                                 )}
+
+                                {/* ── Certificates / bilans printed for this consultation ── */}
+                                {(() => {
+                                  // One chip per type, even if it was printed several times.
+                                  const types = [...new Set(
+                                    printedDocs
+                                      .filter((d) => d.id_consultation === consult.id && d.type_document !== "ordonnance")
+                                      .map((d) => d.type_document)
+                                  )];
+                                  return types.length > 0 && (
+                                    <div style={{ marginTop:10 }}>
+                                      {types.map((t) => (
+                                        <span key={t} className="bilan-chip">📄 {DOC_LABELS[t] || t}</span>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
 
                                 {/* ── Documents ── */}
                                 <ConsultDocs docs={consult.documents} />
@@ -1006,7 +1098,7 @@ export default function PatientDossier() {
                                   {b.statut === "fait" ? "↺ Remettre à faire" : "✓ Marquer comme fait"}
                                 </button>
                                 <button
-                                  onClick={() => setSelectedConsultation({ docType: "bilan", bilan: { tests: b.tests, autres: b.autres || "" } })}
+                                  onClick={() => setSelectedConsultation({ docType: "bilan", historique: true, id: b.id_consultation ?? undefined, bilan: { tests: b.tests, autres: b.autres || "" } })}
                                   style={{ background:"#0f172a", color:"white", border:"none", padding:"6px 14px", borderRadius:6, fontSize:12, cursor:"pointer", display:"flex", alignItems:"center", gap:5, fontFamily:"'DM Sans',sans-serif" }}
                                 >
                                   👁️ Revoir / Imprimer
@@ -1102,6 +1194,7 @@ export default function PatientDossier() {
 
       <OrdonnanceModal
         show={!!selectedConsultation}
+        onPrint={handlePrinted}
         onClose={() => setSelectedConsultation(null)}
         doctorSettings={doctorSettings}
         patient={patient}

@@ -84,12 +84,24 @@ export default function AdminDashboard() {
   };
 
   const handleSave = async () => {
+    const isEdit = modal === "edit";
+
+    // Nom and prénom are always required; the password only on creation
+    // (left empty when editing, the current one is kept).
+    const missing = [];
+    if (!form.nom?.trim()) missing.push("Nom");
+    if (!form.prenom?.trim()) missing.push("Prénom");
+    if (!isEdit && !form.mot_de_passe.trim()) missing.push("Mot de passe");
+    if (missing.length) {
+      showToast(`Champs obligatoires : ${missing.join(", ")}`, "error");
+      return;
+    }
+
     setSaving(true);
     try {
-      const isEdit = modal === "edit";
       const url = isEdit ? `${API}/users/${selected.id}` : `${API}/users`;
-      const body = { ...form };
-      if (isEdit && !body.mot_de_passe) delete body.mot_de_passe;
+      const body = { ...form, nom: form.nom.trim(), prenom: form.prenom.trim() };
+      if (isEdit && !body.mot_de_passe.trim()) delete body.mot_de_passe;
 
       const res = await fetch(url, {
         method: isEdit ? "PUT" : "POST",
@@ -236,15 +248,16 @@ export default function AdminDashboard() {
           <div style={styles.modal}>
             <h2 style={styles.modalTitle}>{modal === "create" ? "Créer un nouvel utilisateur" : "Modifier l'utilisateur"}</h2>
             {[
-              { label: "Nom", key: "nom" },
-              { label: "Prénom", key: "prenom" },
+              { label: "Nom *", key: "nom", required: true },
+              { label: "Prénom *", key: "prenom", required: true },
               { label: "Email", key: "email", type: "email" },
-              { label: modal === "edit" ? "Nouveau mot de passe (laisser vide pour conserver)" : "Mot de passe", key: "mot_de_passe", type: "password" },
-            ].map(({ label, key, type = "text" }) => (
+              { label: modal === "edit" ? "Nouveau mot de passe (laisser vide pour conserver)" : "Mot de passe *", key: "mot_de_passe", type: "password", required: modal === "create" },
+            ].map(({ label, key, type = "text", required = false }) => (
               <div key={key} style={styles.formGroup}>
                 <label style={styles.label}>{label}</label>
                 <input
                   type={type}
+                  required={required}
                   value={form[key]}
                   onChange={(e) => setForm({ ...form, [key]: e.target.value })}
                   style={styles.input}

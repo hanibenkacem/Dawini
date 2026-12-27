@@ -9,6 +9,15 @@ const STATUTS = {
   en_consultation: 'En consultation',
   en_paiement: 'En paiement',
   termine: 'Terminé',
+  hors_file: "Hors file d'attente",
+};
+
+const DOC_LABELS = {
+  maladie: 'Certificat de maladie',
+  arret_travail: 'Arrêt de travail',
+  bonne_sante: 'Certificat de bonne santé',
+  mariage: 'Certificat de mariage',
+  bilan: 'Bilan biologique',
 };
 
 async function api(path) {
@@ -136,7 +145,7 @@ export default function ArchiveFileAttente() {
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ color: C.teal }}>
-                  <th>N°</th><th>Patient</th><th>Statut</th><th>Payé</th>
+                  <th>N°</th><th>Patient</th><th>Statut</th><th>Médecin</th><th>Documents</th><th>Payé</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,6 +157,8 @@ export default function ArchiveFileAttente() {
                       {!!p.est_urgent && <span style={{ color: C.red, marginLeft: 8 }}>Urgent</span>}
                     </td>
                     <td>{STATUTS[p.statut] || p.statut}</td>
+                    <td>{p.medecin ? `Dr ${p.medecin}` : '—'}</td>
+                    <td>{p.documents?.length ? p.documents.map((t) => DOC_LABELS[t] || t).join(', ') : '—'}</td>
                     <td>{p.montant_paye != null ? `${p.montant_paye} DA` : '—'}</td>
                   </tr>
                 ))}

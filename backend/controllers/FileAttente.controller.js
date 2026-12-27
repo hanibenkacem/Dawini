@@ -219,40 +219,103 @@ const localDate = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
+// Consultations created from the patient's folder have no file_attente entry
+const HORS_FILE = `c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM file_attente f WHERE f.id_consultation = c.id)`;
+
+const query = (sql, params) =>
+  new Promise((resolve, reject) =>
+    db.query(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)))
+  );
+
+// The traceability tables are created on their first use: until then, no data
+const queryOptional = (sql, params) =>
+  query(sql, params).catch((err) => {
+    if (err.code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  });
+
 exports.GetArchiveDays = (req, res) => {
   const sql = `
-    SELECT DATE_FORMAT(f.date_jour, '%Y-%m-%d') AS jour, COUNT(*) AS total
-    FROM file_attente f
-    WHERE f.date_jour < ?
+    SELECT jour, COUNT(*) AS total FROM (
+      SELECT DATE_FORMAT(date_jour, '%Y-%m-%d') AS jour
+      FROM file_attente
+      WHERE date_jour <= ?
+      UNION ALL
+      SELECT DATE_FORMAT(c.date_consultation, '%Y-%m-%d') AS jour
+      FROM consultations c
+      WHERE DATE(c.date_consultation) <= ? AND ${HORS_FILE}
+    ) t
     GROUP BY jour
     ORDER BY jour DESC
   `;
 
-  db.query(sql, [localDate()], (err, rows) => {
+  db.query(sql, [localDate(), localDate()], (err, rows) => {
     if (err) return res.status(500).json(err);
     res.json(rows);
   });
 };
 
-exports.GetArchiveByDay = (req, res) => {
+exports.GetArchiveByDay = async (req, res) => {
   const { jour } = req.params;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(jour))
     return res.status(400).json({ message: "Date invalide" });
 
-  // Subquery: several payments for one consultation must not duplicate the row
-  const sql = `
-    SELECT f.id, f.patient_id, f.ordre, f.est_urgent, f.statut, p.nom, p.prenom,
-           (SELECT SUM(pay.montant) FROM paiements pay
-             WHERE pay.id_consultation = f.id_consultation
-               AND pay.statut = 'paid') AS montant_paye
-    FROM file_attente f
-    JOIN patients p ON p.id = f.patient_id
-    WHERE f.date_jour = ?
-    ORDER BY f.ordre ASC, f.id ASC
-  `;
+  // Subqueries: several payments for one consultation must not duplicate the row
+  const montant = (idColumn) => `(SELECT SUM(pay.montant) FROM paiements pay
+    WHERE pay.id_consultation = ${idColumn} AND pay.statut = 'paid') AS montant_paye`;
 
-  db.query(sql, [jour], (err, rows) => {
-    if (err) return res.status(500).json(err);
-    res.json(rows);
-  });
+  try {
+    const fromQueue = await query(
+      `SELECT CONCAT('f', f.id) AS id, f.patient_id, f.est_urgent, f.statut,
+              f.id_consultation, p.nom, p.prenom,
+              CONCAT(u.prenom, ' ', u.nom) AS medecin,
+              ${montant('f.id_consultation')}
+       FROM file_attente f
+       JOIN patients p ON p.id = f.patient_id
+       LEFT JOIN consultations c ON c.id = f.id_consultation
+       LEFT JOIN utilisateurs u ON u.id = c.id_medecin
+       WHERE f.date_jour = ?
+       ORDER BY f.ordre ASC, f.id ASC`,
+      [jour]
+    );
+
+    const manual = await query(
+      `SELECT CONCAT('c', c.id) AS id, c.id_patient AS patient_id, 0 AS est_urgent,
+              'hors_file' AS statut, c.id AS id_consultation, p.nom, p.prenom,
+              CONCAT(u.prenom, ' ', u.nom) AS medecin,
+              ${montant('c.id')}
+       FROM consultations c
+       JOIN patients p ON p.id = c.id_patient
+       LEFT JOIN utilisateurs u ON u.id = c.id_medecin
+       WHERE DATE(c.date_consultation) = ? AND ${HORS_FILE}
+       ORDER BY c.date_consultation ASC, c.id ASC`,
+      [jour]
+    );
+
+    const rows = [...fromQueue, ...manual];
+    const ids = rows.map((r) => r.id_consultation).filter(Boolean);
+    let signatures = [];
+    let documents = [];
+    if (ids.length) {
+      signatures = await queryOptional(
+        'SELECT id_consultation, medecin_nom FROM consultation_signatures WHERE id_consultation IN (?)',
+        [ids]
+      );
+      documents = await queryOptional(
+        `SELECT DISTINCT id_consultation, type_document FROM documents_imprimes
+         WHERE id_consultation IN (?) AND type_document <> 'ordonnance'`,
+        [ids]
+      );
+    }
+
+    res.json(rows.map((r) => ({
+      ...r,
+      medecin: signatures.find((s) => s.id_consultation === r.id_consultation)?.medecin_nom || r.medecin,
+      documents: documents.filter((d) => d.id_consultation === r.id_consultation).map((d) => d.type_document),
+    })));
+  } catch (err) {
+    console.error('[Archive]', err);
+    res.status(500).json({ message: "Erreur lors du chargement de l'archive." });
+  }
 };

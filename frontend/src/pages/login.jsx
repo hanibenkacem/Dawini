@@ -189,7 +189,7 @@ export default function Login() {
                 <rect x="1" y="8" width="18" height="4" rx="2" fill="white"/>
               </svg>
             </div>
-            <span className="font-bold text-slate-800">MediCare Pro</span>
+            <span className="font-bold text-slate-800">Dawini</span>
           </div>
 
           {/* Heading */}

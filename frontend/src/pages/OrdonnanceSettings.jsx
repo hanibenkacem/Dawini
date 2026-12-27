@@ -412,7 +412,6 @@ export default function OrdonnancePage() {
               ))}
               <textarea placeholder="Instructions complémentaires..." value={additionalInstructions} onChange={e => setAdditionalInstructions(e.target.value)} style={{ ...inputStyle, minHeight: "80px" }} />
             </div>
-            <button onClick={handlePrint} style={{ backgroundColor: "#1e3a5f", color: "white", border: "none", padding: "12px", borderRadius: "40px", fontWeight: "bold", width: "100%", marginTop: 20, cursor: "pointer" }}>🖨️ Imprimer l'ordonnance (A5)</button>
           </div>
 
           <OrdonnanceDocument

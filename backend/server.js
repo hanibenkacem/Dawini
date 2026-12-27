@@ -43,7 +43,7 @@ app.use('/rendez-vous', require('./routes/RendezVous.route'));
 app.use('/paiements', require('./routes/Payment.route'));
 app.use('/statistiques', require('./routes/Statistiques.route'));
 app.use('/api/admin', require('./routes/Admin.route'));
-
+app.use("/tracabilite", require("./routes/tracabilitie.route")(db));
 app.get('/api/health', (req, res) => res.sendStatus(200));
 
 app.listen(PORT, () => {

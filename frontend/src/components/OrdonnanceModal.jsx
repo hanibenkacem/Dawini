@@ -13,6 +13,7 @@ const OrdonnanceModal = ({
   certificate,
   bilan,
   templateId,
+  onPrint, // called once a document has been printed (traceability)
 }) => {
   const previewRef = useRef(null);
   const [toast, setToast] = useState(null); // { type: 'success' | 'error' | 'info', message }
@@ -90,6 +91,9 @@ const OrdonnanceModal = ({
       try {
         const result = await window.electronPrint.printHtml(html);
 
+        // Register only real outputs: not a cancelled or failed print.
+        if (result?.success) onPrint?.();
+
         if (result?.success && result.method === "printer") {
           showToast("success", "Document envoyé à l'imprimante.");
         } else if (result?.success && result.method === "pdf") {
@@ -111,6 +115,8 @@ const OrdonnanceModal = ({
         w.document.write(html);
         w.document.close();
         w.print();
+        // In a browser we can't know if the dialog was cancelled.
+        onPrint?.();
       } else {
         showToast("error", "Impossible d'ouvrir la fenêtre d'impression.");
       }
