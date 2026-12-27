@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { API_BASE } from '../../config/api';
 const API = `${API_BASE}`;
+import logo from '../../assets/dawini-logo.png';
 // ─── PALETTES ────────────────────────────────────────────────────────────────
 const LIGHT = {
   bg: "#F0F4F8", surface: "#FFFFFF", surfaceAlt: "#FAFBFC",
@@ -126,15 +127,7 @@ export default function ReceptionistHeader({ onNewPatient }) {
 
         {/* LEFT */}
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div style={{
-            width: 40, height: 40,
-            borderRadius: 12,
-            background: `linear-gradient(135deg, ${C.teal}, ${C.tealMid})`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            fontSize: 18, color: "#fff",
-          }}>
-            ✚
-          </div>
+         <img src={logo} alt="Dawini" style={{ width: 40, height: 40, flexShrink: 0 }} />
           <div>
             <div style={{ fontWeight: 800, fontSize: 16, color: C.text }}>DAWINI</div>
             <div style={{ fontSize: 11, color: C.textSoft }}>{user?.nom} {user?.prenom}</div>

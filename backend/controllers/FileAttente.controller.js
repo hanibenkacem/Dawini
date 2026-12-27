@@ -207,3 +207,52 @@ exports.RemoveFromQueue = (req, res) => {
     res.json({ success: true });
   });
 };
+
+
+// Paste at the bottom of controllers/FileAttente.controller.js
+// (it uses the `db` already required at the top of that file)
+
+// Local date as YYYY-MM-DD (toISOString() gives the UTC date)
+const localDate = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+exports.GetArchiveDays = (req, res) => {
+  const sql = `
+    SELECT DATE_FORMAT(f.date_jour, '%Y-%m-%d') AS jour, COUNT(*) AS total
+    FROM file_attente f
+    WHERE f.date_jour < ?
+    GROUP BY jour
+    ORDER BY jour DESC
+  `;
+
+  db.query(sql, [localDate()], (err, rows) => {
+    if (err) return res.status(500).json(err);
+    res.json(rows);
+  });
+};
+
+exports.GetArchiveByDay = (req, res) => {
+  const { jour } = req.params;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour))
+    return res.status(400).json({ message: "Date invalide" });
+
+  // Subquery: several payments for one consultation must not duplicate the row
+  const sql = `
+    SELECT f.id, f.patient_id, f.ordre, f.est_urgent, f.statut, p.nom, p.prenom,
+           (SELECT SUM(pay.montant) FROM paiements pay
+             WHERE pay.id_consultation = f.id_consultation
+               AND pay.statut = 'paid') AS montant_paye
+    FROM file_attente f
+    JOIN patients p ON p.id = f.patient_id
+    WHERE f.date_jour = ?
+    ORDER BY f.ordre ASC, f.id ASC
+  `;
+
+  db.query(sql, [jour], (err, rows) => {
+    if (err) return res.status(500).json(err);
+    res.json(rows);
+  });
+};

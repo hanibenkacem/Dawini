@@ -36,6 +36,9 @@ const MEDICATION_FORMS = [
 // matches (unknown/unexpected wording), we fall back to letting them choose,
 // exactly like a manually-added medication.
 
+// Medicaments are stored in UPPERCASE in the DB (same as the imported data).
+const toUpper = (s) => (s || "").toString().trim().toLocaleUpperCase("fr");
+
 const normalizeForme = (str) =>
   (str || "")
     .toString()
@@ -472,7 +475,14 @@ const AttachedDocs = ({ docs, onRemove }) => {
 
 // ─── Dosage Modal ──────────────────────────────────────────────────────────────
 
-const DosageModal = ({ med, onConfirm, onCancel }) => {
+// hideDci: when true (doctor enabled "Ne pas écrire la DCI" in Paramètres
+// d'ordonnance), the DCI is not written into the generated medication line
+// and the manual-entry DCI field is hidden.
+//
+// onConfirm(line, manualMed): `line` is the posology text added to the
+// ordonnance. `manualMed` is only set for manually-entered medications and
+// holds the fields to persist in the `medicaments` table (null otherwise).
+const DosageModal = ({ med, onConfirm, onCancel, hideDci = false }) => {
   const [manualName, setManualName] = useState(med.NOM_DE_MARQUE || "");
   const [manualDCI, setManualDCI] = useState(med.DENOMINATION_COMMUNE_INTERNATIONALE || "");
   const [manualDosage, setManualDosage] = useState(med.DOSAGE || "");
@@ -497,17 +507,30 @@ const DosageModal = ({ med, onConfirm, onCancel }) => {
   const handleConfirm = () => {
     const freq = dosage.frequency === "Autre" ? dosage.customFrequency : dosage.frequency;
     const dur = dosage.duration === "Autre" ? dosage.customDuration : dosage.duration;
-    const name = med.manual ? manualName : med.NOM_DE_MARQUE;
-    const dci = med.manual ? manualDCI : med.DENOMINATION_COMMUNE_INTERNATIONALE;
-    const dos = med.manual ? manualDosage : med.DOSAGE;
+    const name = med.manual ? toUpper(manualName) : med.NOM_DE_MARQUE;
+    const dci = med.manual ? toUpper(manualDCI) : med.DENOMINATION_COMMUNE_INTERNATIONALE;
+    const dos = med.manual ? toUpper(manualDosage) : med.DOSAGE;
 
     let line = name;
-    if (dci) line += ` (${dci})`;
+    if (dci && !hideDci) line += ` (${dci})`;
     if (dos) line += ` ${dos}`;
     line += ` — ${selectedForm.label}, ${freq}, ${dur}`;
     if (dosage.mealRelation !== MEAL_RELATIONS[3]) line += `, ${dosage.mealRelation.toLowerCase()}`;
     if (dosage.note.trim()) line += `. ${dosage.note.trim()}`;
-    onConfirm(line);
+
+    // Only manual entries need to be saved to the medicaments table. FORME is
+    // stored as the form label the doctor picked ("Comprimé", "Sirop"...) so
+    // matchFormeToMedicationForm can auto-detect it next time.
+    const manualMed = med.manual
+      ? {
+          NOM_DE_MARQUE: toUpper(name),
+          DENOMINATION_COMMUNE_INTERNATIONALE: toUpper(dci),
+          FORME: toUpper(selectedForm.label),
+          DOSAGE: toUpper(dos),
+        }
+      : null;
+
+    onConfirm(line, manualMed);
   };
 
   const displayName = med.manual ? manualName || "Nouveau médicament" : med.NOM_DE_MARQUE;
@@ -523,18 +546,20 @@ const DosageModal = ({ med, onConfirm, onCancel }) => {
         </p>
         {med.manual ? (
           <div style={{ marginBottom: "1.25rem" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: hideDci ? "1fr" : "1fr 1fr", gap: 8, marginBottom: 8 }}>
               <div>
                 <label style={labelStyle}>Nom commercial *</label>
                 <input autoFocus placeholder="Ex: Augmentin" value={manualName}
                   onChange={(e) => setManualName(e.target.value)}
                   style={{ ...inputStyle, borderColor: manualName ? "#d1d5db" : "#f87171" }} />
               </div>
-              <div>
-                <label style={labelStyle}>DCI</label>
-                <input placeholder="Ex: Amoxicilline" value={manualDCI}
-                  onChange={(e) => setManualDCI(e.target.value)} style={inputStyle} />
-              </div>
+              {!hideDci && (
+                <div>
+                  <label style={labelStyle}>DCI</label>
+                  <input placeholder="Ex: Amoxicilline" value={manualDCI}
+                    onChange={(e) => setManualDCI(e.target.value)} style={inputStyle} />
+                </div>
+              )}
             </div>
             <div>
               <label style={labelStyle}>Dosage</label>
@@ -787,14 +812,36 @@ const ConsultationForm = ({ form, onChange, onSubmit, onOpenPreview, submitting,
   const [attachedDocs, setAttachedDocs] = useState([]);
   const [pendingCert, setPendingCert] = useState(null); // "maladie" | "arret_travail" | "bonne_sante" | "mariage" | null
 
+  // Doctor's "Ne pas écrire la DCI" setting (Paramètres d'ordonnance).
+  // Defaults to false (DCI is written) until the settings are loaded.
+  const [masquerDci, setMasquerDci] = useState(false);
+
   const timeoutRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadDciSetting = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/ordonnance-settings/me`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        });
+        if (!cancelled) setMasquerDci(!!res.data?.masquer_dci);
+      } catch (err) {
+        console.error("Could not load DCI setting:", err);
+      }
+    };
+    loadDciSetting();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(async () => {
       if (!query.trim()) { setResults([]); setShowDropdown(false); return; }
       try {
-        const res = await axios.get(`${API_BASE}/medicaments/search?q=${query}`);
+        const res = await axios.get(
+          `${API_BASE}/medicaments/search?q=${encodeURIComponent(query)}`
+        );
         setResults(res.data);
         setShowDropdown(true);
       } catch {
@@ -809,12 +856,27 @@ const ConsultationForm = ({ form, onChange, onSubmit, onOpenPreview, submitting,
     setPendingMed(med);
   };
 
-  const handleDosageConfirm = (line) => {
+  // Persists a manually-entered medication in the medicaments table so it
+  // shows up in the search next time. Runs in the background: if it fails,
+  // the medication is still on the ordonnance and the doctor isn't blocked.
+  const saveManualMedicament = async (manualMed) => {
+    if (!manualMed?.NOM_DE_MARQUE) return;
+    try {
+      await axios.post(`${API_BASE}/medicaments`, manualMed, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+    } catch (err) {
+      console.error("Erreur lors de l'enregistrement du médicament:", err);
+    }
+  };
+
+  const handleDosageConfirm = (line, manualMed) => {
     setForm((prev) => ({
       ...prev,
       medicaments: prev.medicaments ? prev.medicaments + "\n" + line : line,
     }));
     setPendingMed(null);
+    if (manualMed) saveManualMedicament(manualMed);
   };
 
   const handleScanConfirm = (docs) => {
@@ -842,7 +904,12 @@ const ConsultationForm = ({ form, onChange, onSubmit, onOpenPreview, submitting,
   return (
     <>
       {pendingMed && (
-        <DosageModal med={pendingMed} onConfirm={handleDosageConfirm} onCancel={() => setPendingMed(null)} />
+        <DosageModal
+          med={pendingMed}
+          hideDci={masquerDci}
+          onConfirm={handleDosageConfirm}
+          onCancel={() => setPendingMed(null)}
+        />
       )}
       {showScanModal && (
         <ScanModal
@@ -955,11 +1022,18 @@ const ConsultationForm = ({ form, onChange, onSubmit, onOpenPreview, submitting,
               <div className="absolute z-50 top-full left-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 w-full mt-1 rounded-md shadow-2xl max-h-48 overflow-y-auto">
                 {results.map((med) => (
                   <div key={med.id} onClick={() => handleSelect(med)}
-                    className="px-3 py-3 hover:bg-blue-50 dark:hover:bg-gray-700 cursor-pointer text-sm border-b border-gray-100 dark:border-gray-700 last:border-none text-gray-900 dark:text-gray-100">
-                    <span className="font-bold">{med.NOM_DE_MARQUE} ({med.DENOMINATION_COMMUNE_INTERNATIONALE})</span>
-                    <span className="text-gray-500 dark:text-gray-400 ml-2">
-                      {med.FORME ? `${med.FORME} · ` : ""}{med.dosage || med.DOSAGE}
-                    </span>
+                    className="px-3 py-3 hover:bg-blue-50 dark:hover:bg-gray-700 cursor-pointer text-sm border-b border-gray-100 dark:border-gray-700 last:border-none text-gray-900 dark:text-gray-100 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-bold">{med.NOM_DE_MARQUE} ({med.DENOMINATION_COMMUNE_INTERNATIONALE})</span>
+                      <span className="text-gray-500 dark:text-gray-400 ml-2">
+                        {med.FORME ? `${med.FORME} · ` : ""}{med.dosage || med.DOSAGE}
+                      </span>
+                    </div>
+                    {!!med.manuel && (
+                      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-700 rounded-full px-2 py-0.5">
+                        Manuel
+                      </span>
+                    )}
                   </div>
                 ))}
                 <div onClick={() => handleSelect({ manual: true, NOM_DE_MARQUE: query, DENOMINATION_COMMUNE_INTERNATIONALE: "", DOSAGE: "" })}

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { API_BASE } from '../../config/api';
+import logo from '../../assets/dawini-logo.png';
 const API = `${API_BASE}`;
 const LIGHT = {
   bg: "#F0F4F8", surface: "#FFFFFF", surfaceAlt: "#FAFBFC",
@@ -62,15 +63,22 @@ const NAV = [
         label: "Paiements",
         icon: "💳",
         path: "/reception-paiements",
-        roles: ["medecin", "receptionniste"],
+        roles: ["medecin"],
       },
       {
         id: "statistiques",
         label: "Statistiques",
         icon: "📊",
         path: "/reception-statistiques",
-        roles: ["medecin", "receptionniste"],
+        roles: ["medecin"],
       },
+      {
+  id: "archive",
+  label: "Archive",
+  icon: "🗂️",
+  path: "/archive",
+  roles: ["medecin", "receptionniste"],
+},
     ],
   },
   {
@@ -174,12 +182,7 @@ export default function ReceptionistSidebar({ badges = {}, onLogout }) {
         }}>
           {!collapsed && (
             <div style={{ display: "flex", alignItems: "center", gap: 10, animation: "fadeIn .2s ease" }}>
-              <div style={{
-                width: 34, height: 34, borderRadius: 10, flexShrink: 0,
-                background: `linear-gradient(135deg, ${C.teal}, ${C.tealMid})`,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 16, boxShadow: `0 3px 8px ${C.shadow}`,
-              }}>✚</div>
+             <img src={logo} alt="Dawini" style={{ width: 34, height: 34, flexShrink: 0 }} />
               <div>
                 <div style={{ fontWeight: 800, fontSize: 16, color: C.text, lineHeight: 1.1, letterSpacing: "-0.3px" }}>DAWINI</div>
                 <div style={{ fontSize: 11, color: C.textSoft, fontWeight: 600, marginTop: 2 }}>

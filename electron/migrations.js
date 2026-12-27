@@ -148,6 +148,19 @@ async function runMigrations(creds) {
       'date_fait',
       'DATETIME NULL DEFAULT NULL'
     );
+    await ensureColumnExists(
+  connection,
+  'ordonnance_settings',
+  'masquer_dci',
+  'TINYINT(1) NOT NULL DEFAULT 0 AFTER mode_simplifie'
+);
+await ensureColumnExists(
+  connection,
+  'medicaments',
+  'manuel',
+  'TINYINT(1) NOT NULL DEFAULT 0'
+);
+    
 
     // future migrations get appended here
   } finally {

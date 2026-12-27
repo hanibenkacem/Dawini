@@ -15,6 +15,9 @@ exports.SaveOrdonnance = (req, res) => {
     // Sent from the frontend as FormData strings, e.g. "true"
     const modeSimplifie = req.body.mode_simplifie === 'true';
 
+    // When true, the DCI is NOT written into the medication line on selection
+    const masquerDci = req.body.masquer_dci === 'true';
+
     // Get filenames from multer (new uploads, if any)
     const newLogo = req.files['logo'] ? req.files['logo'][0].filename : null;
     const newBackground = req.files['background'] ? req.files['background'][0].filename : null;
@@ -42,8 +45,8 @@ exports.SaveOrdonnance = (req, res) => {
 
             const sql = `
                 INSERT INTO ordonnance_settings 
-                (id_medecin, nom_medecin, nom_medecin_ar, specialite, numero_ordre, adresse, telephone, logo, background, template, mode_simplifie)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id_medecin, nom_medecin, nom_medecin_ar, specialite, numero_ordre, adresse, telephone, logo, background, template, mode_simplifie, masquer_dci)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE
                 nom_medecin = VALUES(nom_medecin),
                 nom_medecin_ar = VALUES(nom_medecin_ar),
@@ -54,11 +57,12 @@ exports.SaveOrdonnance = (req, res) => {
                 logo = VALUES(logo),
                 background = VALUES(background),
                 template = VALUES(template),
-                mode_simplifie = VALUES(mode_simplifie)`;
+                mode_simplifie = VALUES(mode_simplifie),
+                masquer_dci = VALUES(masquer_dci)`;
 
             const values = [
                 id_medecin, nom_medecin, nom_medecin_ar, specialite, numeroOrdre, adresse, telephone,
-                finalLogo, finalBackground, template || 'classic', modeSimplifie
+                finalLogo, finalBackground, template || 'classic', modeSimplifie, masquerDci
             ];
 
             db.query(sql, values, (err2, result) => {

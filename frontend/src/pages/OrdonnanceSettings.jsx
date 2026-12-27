@@ -43,6 +43,11 @@ export default function OrdonnancePage() {
   // Persisted per-doctor via ordonnance-settings, like the template choice.
   const [simplified, setSimplified] = useState(false);
 
+  // When enabled, the DCI is NOT written into the medication line when a
+  // medication is selected in the consultation form. When disabled (default),
+  // the DCI is written as before. Persisted per-doctor via ordonnance-settings.
+  const [masquerDci, setMasquerDci] = useState(false);
+
   // Tracks whether the user explicitly removed a previously-saved logo/background,
   // so we can tell the backend to actually delete it on save (rather than just
   // "no new file was selected, keep the old one").
@@ -86,6 +91,7 @@ export default function OrdonnancePage() {
             template: result.template || DEFAULT_TEMPLATE_ID,
           }));
           setSimplified(!!result.mode_simplifie);
+          setMasquerDci(!!result.masquer_dci);
           setRemoveLogo(false);
           setRemoveBackground(false);
         }
@@ -106,6 +112,7 @@ export default function OrdonnancePage() {
     formData.append("telephone", data.telephone);
     formData.append("template", data.template);
     formData.append("mode_simplifie", simplified ? "true" : "false");
+    formData.append("masquer_dci", masquerDci ? "true" : "false");
 
     if (logoInputRef.current?.files[0]) {
       formData.append("logo", logoInputRef.current.files[0]);
@@ -301,6 +308,28 @@ export default function OrdonnancePage() {
                   <br />
                   <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
                     Retire les icônes patient/date, le titre « Traitement prescrit », les lignes Durée/Renouvellements et la mention en arabe.
+                  </span>
+                </span>
+              </label>
+
+              <label
+                style={{
+                  display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px",
+                  borderRadius: "12px", cursor: "pointer", marginTop: "10px",
+                  border: `2px solid ${masquerDci ? "#1e3a5f" : "#e2e8f0"}`,
+                  background: masquerDci ? "#f8fafc" : "white",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={masquerDci}
+                  onChange={(e) => setMasquerDci(e.target.checked)}
+                />
+                <span>
+                  <strong style={{ fontSize: "0.9rem" }}>Ne pas écrire la DCI</strong>
+                  <br />
+                  <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
+                    Activé : la DCI n'est pas ajoutée à l'ordonnance lors de la sélection d'un médicament. Désactivé : la DCI est écrite à côté du nom commercial.
                   </span>
                 </span>
               </label>

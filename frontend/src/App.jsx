@@ -15,7 +15,7 @@ import ReceptionPaiements from './pages/ReceptionPaiements';
 import Statistiques from './pages/Statistiques';
 import AdminDashboard from './pages/AdminDashboard';
 import ActivationScreen from './components/ActivationScreen';
-
+import ArchiveFileAttente from './pages/ArchiveFileAttente';
 function App() {
   const [licenseOk, setLicenseOk] = useState(false);
 
@@ -44,8 +44,7 @@ function App() {
           <Route path="/doctor-dashboard" element={ <ProtectedRoute allowedRoles={["medecin"]}><DoctorDashboard /></ProtectedRoute>} />
           <Route path="/consultation" element={ <ProtectedRoute allowedRoles={["medecin"]}><PageConsultation /></ProtectedRoute>} />
           <Route path="/ordonnance-settings" element={ <ProtectedRoute allowedRoles={["medecin"]}><OrdonnanceSettings /></ProtectedRoute>} />
-          
-          {/* Receptionniste Authorized Routes */}
+<Route path="/archive" element={<ProtectedRoute allowedRoles={["receptionniste","medecin"]}><ArchiveFileAttente /></ProtectedRoute>} />          {/* Receptionniste Authorized Routes */}
           <Route path="/reception-dashboard" element={ <ProtectedRoute allowedRoles={["receptionniste","medecin"]}><ReceptionDashboard /></ProtectedRoute> } />
           <Route path="/reception-rendezvous" element={ <ProtectedRoute allowedRoles={["receptionniste","medecin"]}><ReceptionRendezvous/></ProtectedRoute>} />
           <Route path="/reception-paiements" element={ <ProtectedRoute allowedRoles={["receptionniste","medecin"]}><ReceptionPaiements/></ProtectedRoute>} />

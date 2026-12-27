@@ -12,4 +12,6 @@ router.post('/confirmer-paiement',verifytoken,fileattente.confirmerPaiement)
 router.get('/patient-search',verifytoken,fileattente.SearchPatients)
 router.get('/call-signal',verifytoken, fileattente.getCallSignal);
 router.delete("/:id", verifytoken, fileattente.RemoveFromQueue);
+router.get('/archive', verifytoken, fileattente.GetArchiveDays)
+router.get('/archive/:jour', verifytoken, fileattente.GetArchiveByDay)
 module.exports = router

@@ -1,6 +1,20 @@
 // controllers/statistiquesController.js
 const db = require("../db/db");
 
+// Local date as YYYY-MM-DD. Do not use toISOString(): it converts to UTC.
+function toKey(d) {
+  const pad = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Monday of the week containing d (Sunday belongs to the week that is ending)
+function mondayOf(d) {
+  const m = new Date(d);
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  m.setHours(0, 0, 0, 0);
+  return m;
+}
+
 function buildSeries(range) {
   const now = new Date();
   const series = [];
@@ -9,7 +23,7 @@ function buildSeries(range) {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i);
-      const key = d.toISOString().split("T")[0];
+      const key = toKey(d);
       series.push({
         label: d.toLocaleDateString("fr-DZ", { weekday: "short", day: "numeric" }),
         date_key: key,
@@ -22,20 +36,17 @@ function buildSeries(range) {
     for (let d = 1; d <= days; d++) {
       const date = new Date(year, month, d);
       if (date > now) break;
-      const key = date.toISOString().split("T")[0];
+      const key = toKey(date);
       series.push({ label: String(d).padStart(2, "0"), date_key: key });
     }
   } else if (range === "quarter") {
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(d.getDate() - i * 7);
-      const weekStart = new Date(d);
-      weekStart.setDate(d.getDate() - d.getDay() + 1);
-      const key = weekStart.toISOString().split("T")[0];
+      const weekStart = mondayOf(d);
       series.push({
-        label: `S${getISOWeek(weekStart)}`,
-        date_key: key,
-        week_end: new Date(weekStart.getTime() + 6 * 86400000).toISOString().split("T")[0],
+      label: weekStart.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }),
+            date_key: toKey(weekStart),
       });
     }
   } else if (range === "year") {
@@ -65,7 +76,7 @@ function getRangeBounds(range) {
   const start = new Date();
   if (range === "week")    { start.setDate(now.getDate() - 6); }
   else if (range === "month")   { start.setDate(1); }
-  else if (range === "quarter") { start.setDate(now.getDate() - 83); }
+  else if (range === "quarter") { start.setTime(mondayOf(now).getTime()); start.setDate(start.getDate() - 77); }
   else if (range === "year")    { start.setMonth(0, 1); }
   start.setHours(0, 0, 0, 0);
   return { start, end: now };
@@ -83,7 +94,7 @@ const getRevenueSeries = (req, res) => {
   if (range === "week" || range === "month") {
     groupSQL = `
       SELECT
-        DATE(date_paiement) AS period_key,
+        DATE_FORMAT(date_paiement, '%Y-%m-%d') AS period_key,
         COALESCE(SUM(CASE WHEN statut='paid' THEN montant ELSE 0 END), 0) AS paid,
         COALESCE(SUM(CASE WHEN statut='pending' THEN montant ELSE 0 END), 0) AS pending,
         COALESCE(SUM(CASE WHEN statut='paid' AND mode_paiement='cash' THEN montant ELSE 0 END), 0) AS cash,
@@ -91,7 +102,7 @@ const getRevenueSeries = (req, res) => {
         COUNT(*) AS transactions
       FROM paiements
       WHERE date_paiement BETWEEN ? AND ?
-      GROUP BY DATE(date_paiement)
+      GROUP BY DATE_FORMAT(date_paiement, '%Y-%m-%d')
     `;
     labelFn = row => row.period_key;
   } else if (range === "quarter") {
@@ -103,7 +114,7 @@ const getRevenueSeries = (req, res) => {
         COALESCE(SUM(CASE WHEN statut='paid' AND mode_paiement='cash' THEN montant ELSE 0 END), 0) AS cash,
         COALESCE(SUM(CASE WHEN statut='paid' AND mode_paiement='carte' THEN montant ELSE 0 END), 0) AS chifaa,
         COUNT(*) AS transactions,
-        DATE(MIN(date_paiement)) AS week_start
+        DATE_FORMAT(MIN(DATE_SUB(date_paiement, INTERVAL WEEKDAY(date_paiement) DAY)), '%Y-%m-%d') AS week_start
       FROM paiements
       WHERE date_paiement BETWEEN ? AND ?
       GROUP BY YEARWEEK(date_paiement, 1)

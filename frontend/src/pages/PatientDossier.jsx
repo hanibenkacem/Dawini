@@ -804,7 +804,7 @@ export default function PatientDossier() {
                     <Field label="Nom de famille"    value={patient.nom}                                   icon="✦" />
                     <Field label="Date de naissance" value={fmt(patient.date_naissance)}                   icon="🗓" />
                     <Field label="Âge"               value={`${age} ans`}                                  icon="⏱" />
-                    <Field label="Sexe"              value={patient.sexe === "M" ? "Masculin" : "Féminin"} icon="⚥" />
+                    <Field label="Sexe"              value={patient.sexe === "homme" ? "Masculin" : "Féminin"} icon="⚥" /> 
                     <div className="med-field">
                       <span className="med-label">Maladies Chroniques</span>
                       <div className={`med-input${!patient.maladies_chroniques ? " empty" : ""}`}
